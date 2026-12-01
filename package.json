@@ -12,7 +12,8 @@
     "db:audit": "npm run build && node dist/scripts/projectDbAudit.js",
     "db:audit:apply": "npm run build && node dist/scripts/projectDbAudit.js --apply",
     "start": "node dist/server.js",
-    "vercel-build": "npm install --include=dev && npm run build"
+    "vercel-build": "npm install --include=dev && npm run build",
+    "cleanup:e2e": "tsx src/scripts/cleanup-e2e-db.ts"
   },
   "keywords": [],
   "author": "",

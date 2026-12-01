@@ -17,7 +17,24 @@ import { getAllowedOrigins, validateEnvironment } from "./config/env.js";
 // Ensure .env is loaded even if the server is started from a different CWD
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
-dotenv.config({ path: path.resolve(__dirname, "..", ".env") });
+const backendRoot = path.resolve(__dirname, "..");
+
+// Load normal development configuration first.
+dotenv.config({
+  path: path.join(backendRoot, ".env"),
+});
+
+// Override selected values when running E2E tests.
+if (process.env.E2E_MODE === "true") {
+  const e2eConfig = dotenv.config({
+    path: path.join(backendRoot, ".env.e2e"),
+    override: true,
+  });
+
+  if (e2eConfig.error) {
+    throw e2eConfig.error;
+  }
+}
 
 const app = express();
 app.disable("x-powered-by");
@@ -130,8 +147,21 @@ let cachedConnection: Promise<typeof mongoose> | null = null;
 export async function connectToDatabase() {
   validateEnvironment();
 
-  if (!process.env.MONGO_URI) {
+  const mongoUri = process.env.MONGO_URI;
+
+  if (!mongoUri) {
     throw new Error("MONGO_URI is not set");
+  }
+
+  // Prevent E2E tests from connecting to the normal database.
+  if (process.env.E2E_MODE === "true") {
+    const databaseName = new URL(mongoUri).pathname.replace(/^\/+/, "");
+
+    if (databaseName !== "freee_e2e") {
+      throw new Error(
+        "E2E_MODE requires MONGO_URI to target the freee_e2e database"
+      );
+    }
   }
 
   if (mongoose.connection.readyState === 1) {
@@ -139,7 +169,7 @@ export async function connectToDatabase() {
   }
 
   if (!cachedConnection) {
-    cachedConnection = mongoose.connect(process.env.MONGO_URI as string);
+    cachedConnection = mongoose.connect(mongoUri);
   }
 
   return cachedConnection;

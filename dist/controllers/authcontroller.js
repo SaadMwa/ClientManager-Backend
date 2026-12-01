@@ -93,8 +93,12 @@ export const getMe = async (req, res) => {
 };
 export const logout = async (_req, res) => {
     try {
-        res.clearCookie("token");
-        return res.status(200).json({ message: "Logged out successfully" });
+      res.clearCookie("token", {
+  httpOnly: true,
+  secure: process.env.NODE_ENV === "production",
+  sameSite: process.env.NODE_ENV === "production" ? "none" : "lax",
+  path: "/",
+});
     }
     catch (error) {
         return res.status(500).json({ message: "Logout failed" });
