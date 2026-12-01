@@ -6,6 +6,7 @@ import path from "path";
 import cors from "cors";
 import cookieParser from "cookie-parser";
 import { protect } from "./middleware/authmiddleware.js";
+import { protectCsrf } from "./middleware/csrfmiddleware.js";
 import authRoutes from "./routes/authroutes.js";
 import clientRoutes from "./routes/clientroutes.js";
 import projectRoutes from "./routes/projectroutes.js";
@@ -77,7 +78,7 @@ app.use(
   cors({
     origin: (origin, callback) => {
       const allowedOrigins = getAllowedOrigins();
-      const devOrigins = process.env.NODE_ENV === "production" ? [] : ["http://localhost:5173"];
+      const devOrigins = process.env.NODE_ENV === "production" ? [] : ["http://localhost:5173", "http://127.0.0.1:5173"];
       const allowlist = [...allowedOrigins, ...devOrigins];
 
       if (!origin || allowlist.includes(origin)) {
@@ -86,10 +87,12 @@ app.use(
       return callback(new Error("Origin is not allowed by CORS"));
     },
     credentials: true,
+    allowedHeaders: ["Content-Type", "X-CSRF-Protection"],
   })
 );
 
 app.use(cookieParser());
+app.use(protectCsrf);
 
 // Public Routes
 app.use("/api/auth", authRoutes);

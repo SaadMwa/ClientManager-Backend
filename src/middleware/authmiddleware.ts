@@ -14,15 +14,7 @@ declare global {
 }
 
 export const protect = (req: Request, res: Response, next: NextFunction) => {
-  // support both cookie-based and header-based tokens
-  let token = req.cookies.token as string | undefined;
-
-  if (!token) {
-    const authHeader = req.headers.authorization;
-    if (authHeader && authHeader.startsWith("Bearer ")) {
-      token = authHeader.split(" ")[1];
-    }
-  }
+  const token = req.cookies?.token as string | undefined;
 
   if (!token) return res.status(401).json({ message: "Not authorized" });
 

@@ -3,6 +3,14 @@ import bcrypt from "bcrypt";
 import User from "../models/user.js";
 import { generateTokens } from "../utilities/generatetokens.js";
 
+const getAuthCookieOptions = () => ({
+  httpOnly: true,
+  secure: process.env.NODE_ENV === "production",
+  sameSite: process.env.NODE_ENV === "production" ? "none" as const : "lax" as const,
+  path: "/",
+  maxAge: 7 * 24 * 60 * 60 * 1000,
+});
+
 export const testAuthFunction = async (_req: Request, res: Response) => {
   res.json({
     message: "Auth controller function is working",
@@ -68,17 +76,11 @@ export const LoginUser = async (req: Request, res: Response) => {
       return res.status(500).json({ message: "Token generation failed" });
     }
 
-    res.cookie("token", token, {
-      httpOnly: true,
-      secure: process.env.NODE_ENV === "production",
-      sameSite: process.env.NODE_ENV === "production" ? "none" : "lax",
-      maxAge: 7 * 24 * 60 * 60 * 1000,
-    });
+    res.cookie("token", token, getAuthCookieOptions());
 
     const userWithoutPassword = await User.findById(user._id).select("-password");
     return res.status(200).json({
       message: "Logged in successfully",
-      token,
       user: userWithoutPassword,
     });
   } catch (error) {
@@ -106,7 +108,8 @@ export const getMe = async (req: any, res: any) => {
 
 export const logout = async (_req: Request, res: Response) => {
   try {
-    res.clearCookie("token");
+    const { maxAge: _maxAge, ...clearCookieOptions } = getAuthCookieOptions();
+    res.clearCookie("token", clearCookieOptions);
     return res.status(200).json({ message: "Logged out successfully" });
   } catch (error) {
     return res.status(500).json({ message: "Logout failed" });

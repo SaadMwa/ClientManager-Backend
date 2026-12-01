@@ -28,6 +28,6 @@ router.post("/register", authRateLimit, registerUser);
 router.get("/me", protect, getMe);
 router.post("/logout", logout);
 router.get('/test-function', testAuthFunction);
-router.post("/login", authRateLimit, LoginUser);
+router.post("/login",authRateLimit, LoginUser);
 export default router;
 //# sourceMappingURL=authroutes.js.map
