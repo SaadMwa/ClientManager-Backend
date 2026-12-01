@@ -1,5 +1,5 @@
 import express from "express";
-import {LoginUser, registerUser, getMe, logout} from "../controllers/authcontroller.js"
+import {LoginUser, registerUser, getMe, logout, updateProfile, changePassword} from "../controllers/authcontroller.js"
 import { protect } from "../middleware/authmiddleware.js";
 import { testAuthFunction } from "../controllers/authcontroller.js";
 
@@ -33,6 +33,8 @@ router.get('/test', (req, res) => {
 
 router.post("/register", authRateLimit, registerUser);
 router.get("/me", protect, getMe);
+router.patch("/profile", protect, updateProfile);
+router.patch("/password", protect, changePassword);
 router.post("/logout", logout);
 router.get('/test-function', testAuthFunction);
 router.post("/login", authRateLimit, LoginUser);

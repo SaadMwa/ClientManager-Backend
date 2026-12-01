@@ -1,11 +1,12 @@
 import type { Request, Response } from "express";
 import Note from "../models/noteModel.js"
 import Client from "../models/clientModel.js"
+import { normalizeWhatsAppNumber } from "../utils/whatsapp.js";
 
 // Create client
 export const createClient = async (req: Request, res: Response) => {
   try {
-    const { name, email} = req.body;
+    const { name, email, whatsappNumber } = req.body ?? {};
     
     if (!name || !String(name).trim()) {
       return res.status(400).json({ message: "Client name is required" });
@@ -19,11 +20,16 @@ export const createClient = async (req: Request, res: Response) => {
       return res.status(401).json({ message: "User not authenticated" });
     }    
 
+    const parsedWhatsApp = normalizeWhatsAppNumber(whatsappNumber);
+    if (!parsedWhatsApp.valid) {
+      return res.status(400).json({ message: "Enter a valid Pakistani mobile or international WhatsApp number" });
+    }
 
     const client = await Client.create({
       name,
       userId: req.user.id,
-      email: email
+      email: email,
+      ...(parsedWhatsApp.normalized ? { whatsappNumber: parsedWhatsApp.normalized } : {}),
     });
 
     res.status(201).json(client);
@@ -93,24 +99,46 @@ export const getClientById = async (req: Request, res: Response) => {
 // Update client
 export const updateClient = async (req: Request, res: Response) => {
   try {
+    const body = req.body ?? {};
     if (!req.user?.id) {
       return res.status(401).json({ message: "User not authenticated" });
     }
-     if (req.body.name === undefined || !String(req.body.name).trim()) {
+     if (body.name === undefined || !String(body.name).trim()) {
       return res.status(400).json({ message: "Client name is required" });
     }
 
-    if (req.body.email === undefined || !String(req.body.email).trim()) {
+    if (body.email === undefined || !String(body.email).trim()) {
       return res.status(400).json({ message: "Client email is required" });
     }
     if (!req.params.id) {
       return res.status(400).json({ message: "Client ID is required" });
     }
+
+    const hasWhatsAppNumber = Object.prototype.hasOwnProperty.call(body, "whatsappNumber");
+    const parsedWhatsApp = hasWhatsAppNumber
+      ? normalizeWhatsAppNumber(body.whatsappNumber)
+      : { valid: true as const };
+    if (!parsedWhatsApp.valid) {
+      return res.status(400).json({ message: "Enter a valid Pakistani mobile or international WhatsApp number" });
+    }
+
+    const fieldsToSet: Record<string, unknown> = {
+      name: body.name,
+      email: body.email,
+    };
+    const fieldsToUnset: Record<string, ""> = {};
+    if (hasWhatsAppNumber) {
+      if (parsedWhatsApp.normalized) fieldsToSet.whatsappNumber = parsedWhatsApp.normalized;
+      else fieldsToUnset.whatsappNumber = "";
+    }
     
     const client = await Client.findOneAndUpdate(
       { _id: req.params.id, userId: req.user.id },
-      { name: req.body.name, email: req.body.email },
-      { new: true }
+      {
+        $set: fieldsToSet,
+        ...(Object.keys(fieldsToUnset).length ? { $unset: fieldsToUnset } : {}),
+      },
+      { new: true, runValidators: true }
     );
     
     if (!client) {

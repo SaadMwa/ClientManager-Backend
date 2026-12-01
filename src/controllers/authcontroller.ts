@@ -106,6 +106,63 @@ export const getMe = async (req: any, res: any) => {
   }
 };
 
+export const updateProfile = async (req: Request, res: Response) => {
+  const name = req.body?.name;
+  if (typeof name !== "string" || name.trim().length < 2 || name.trim().length > 80) {
+    return res.status(400).json({ message: "Name must be between 2 and 80 characters" });
+  }
+  if (!req.user?.id) return res.status(401).json({ message: "Not authorized" });
+
+  try {
+    const user = await User.findOneAndUpdate(
+      { _id: req.user.id },
+      { $set: { name: name.trim() } },
+      { new: true, runValidators: true }
+    ).select("id name email");
+
+    if (!user) return res.status(404).json({ message: "User not found" });
+    return res.json({ id: user.id, name: user.name, email: user.email });
+  } catch (error) {
+    console.error("Profile update error", error);
+    return res.status(500).json({ message: "Profile update failed" });
+  }
+};
+
+export const changePassword = async (req: Request, res: Response) => {
+  const { currentPassword, newPassword } = req.body ?? {};
+  if (typeof currentPassword !== "string" || !currentPassword) {
+    return res.status(400).json({ message: "Current password is required" });
+  }
+  if (
+    typeof newPassword !== "string" ||
+    newPassword.length < 6 ||
+    Buffer.byteLength(newPassword, "utf8") > 72
+  ) {
+    return res.status(400).json({ message: "New password must be at least 6 characters and no more than 72 bytes" });
+  }
+  if (!req.user?.id) return res.status(401).json({ message: "Not authorized" });
+
+  try {
+    const user = await User.findById(req.user.id).select("+password");
+    if (!user) return res.status(404).json({ message: "User not found" });
+
+    const currentMatches = await bcrypt.compare(currentPassword, user.password);
+    if (!currentMatches) return res.status(400).json({ message: "Current password is incorrect" });
+
+    const samePassword = await bcrypt.compare(newPassword, user.password);
+    if (samePassword) return res.status(400).json({ message: "Choose a different new password" });
+
+    const salt = await bcrypt.genSalt(10);
+    user.password = await bcrypt.hash(newPassword, salt);
+    await user.save();
+
+    return res.json({ message: "Password changed successfully" });
+  } catch (error) {
+    console.error("Password change error", error);
+    return res.status(500).json({ message: "Password change failed" });
+  }
+};
+
 export const logout = async (_req: Request, res: Response) => {
   try {
     const { maxAge: _maxAge, ...clearCookieOptions } = getAuthCookieOptions();

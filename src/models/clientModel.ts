@@ -6,6 +6,7 @@ export interface IClient extends Document {
   userId: string;
   name: string;
   email: string;
+  whatsappNumber?: string;
   createdAt: Date;
 }
 
@@ -24,6 +25,10 @@ const clientSchema = new Schema<IClient>({
     required: true,
     trim: true,
     lowercase: true
+  },
+  whatsappNumber: {
+    type: String,
+    trim: true,
   },
   createdAt: {
     type: Date,
