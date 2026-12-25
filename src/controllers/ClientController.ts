@@ -44,7 +44,8 @@ export const getClients = async(req: any, res: any) => {
   try{
      const Page = parseInt(req.query.page) || 1;
       const limit = parseInt(req.query.limit) || 5;
-    const search = req.query.search || "";
+    // Treat the search box text as plain text, not as a regular expression
+    const search = String(req.query.search || "").replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
     const query = {
       userId: req.user.id,

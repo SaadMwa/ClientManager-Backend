@@ -1,4 +1,6 @@
 import type { Request, Response } from "express";
+import mongoose from "mongoose";
+import Project from "../models/projectModel.js";
 import timeLog from "../models/timeLog.js";
 
 export const CreateLogTime = async (req: Request, res: Response) => {
@@ -12,6 +14,13 @@ export const CreateLogTime = async (req: Request, res: Response) => {
 
         if(!projectId || !hoursWorked || !date){
             return res.status(400).json({message: "Project ID, Hours Worked and Date are required"});
+        }
+
+        // Only the owner of a project may log time against it
+        const ownsProject = mongoose.Types.ObjectId.isValid(String(projectId))
+            && await Project.exists({ _id: String(projectId), userId: req.user.id });
+        if (!ownsProject) {
+            return res.status(404).json({ message: "Project not found" });
         }
 
         const newTimeLog = await timeLog.create({
@@ -29,25 +38,20 @@ export const CreateLogTime = async (req: Request, res: Response) => {
 
 
 export const GetTimeLogsByProject = async (req: Request, res: Response) => {
- 
-    try{
-           if(!req.user || req.user.id !== req.params.userId){
-        return res.status(401).json({message: "Unauthorized"});
+    if (!req.user?.id) {
+        return res.status(401).json({ message: "Unauthorized" });
     }
-        // params may be string | string[] | undefined from Express
-        const projectId = req.params.projectId;
-        const userId = req.params.userId;
 
-        if (!projectId || Array.isArray(projectId) || !userId || Array.isArray(userId)) {
-            return res.status(400).json({ message: 'Invalid project or user id' });
+    try {
+        const projectId = String(req.params.projectId ?? "");
+        if (!mongoose.Types.ObjectId.isValid(projectId)) {
+            return res.status(400).json({ message: "Invalid project id" });
         }
 
-        const logs = await timeLog.find({
-            projectId,
-            userId
-        });
-        res.status(200).json(logs);
+        // Filtering by the signed-in user keeps other users' logs private
+        const logs = await timeLog.find({ projectId, userId: req.user.id });
+        return res.status(200).json(logs);
     } catch (error) {
-        res.status(500).json({message: "Error fetching time logs"});
+        return res.status(500).json({ message: "Error fetching time logs" });
     }
-}
+};
