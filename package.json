@@ -13,6 +13,7 @@
     "db:audit:apply": "npm run build && node dist/scripts/projectDbAudit.js --apply",
     "start": "node dist/server.js",
     "vercel-build": "npm install --include=dev && npm run build",
+    "db:wipe-demo": "tsx src/scripts/wipe-demo-data.ts",
     "cleanup:e2e": "tsx src/scripts/cleanup-e2e-db.ts"
   },
   "keywords": [],

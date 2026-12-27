@@ -8,6 +8,9 @@ export interface IProject extends Document {
   agreedPrice: number;
   status: "active" | "completed";
   deadline?: Date | null;
+  paymentStatus: "unpaid" | "paid";
+  paymentDueDate?: Date | null;
+  paidAt?: Date | null;
   createdAt: Date;
   updatedAt: Date;
   completedAt?: Date | null;
@@ -22,6 +25,9 @@ const projectSchema = new Schema<IProject>(
     agreedPrice: { type: Number, required: true, min: 0 },
     status: { type: String, enum: ["active", "completed"], default: "active" },
     deadline: { type: Date, default: null },
+    paymentStatus: { type: String, enum: ["unpaid", "paid"], default: "unpaid" },
+    paymentDueDate: { type: Date, default: null },
+    paidAt: { type: Date, default: null },
     completedAt: { type: Date, default: null },
   },
   {

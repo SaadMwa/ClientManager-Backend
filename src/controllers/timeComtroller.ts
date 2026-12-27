@@ -12,8 +12,16 @@ export const CreateLogTime = async (req: Request, res: Response) => {
      try{
         const {projectId, hoursWorked, description, date} = req.body;
 
-        if(!projectId || !hoursWorked || !date){
+        if(!projectId || hoursWorked === undefined || hoursWorked === null || !date){
             return res.status(400).json({message: "Project ID, Hours Worked and Date are required"});
+        }
+
+        const hours = Number(hoursWorked);
+        if (!Number.isFinite(hours) || hours <= 0 || hours > 24) {
+            return res.status(400).json({ message: "Hours worked must be more than 0 and at most 24" });
+        }
+        if (Number.isNaN(new Date(date).getTime())) {
+            return res.status(400).json({ message: "Date must be valid" });
         }
 
         // Only the owner of a project may log time against it
@@ -26,7 +34,7 @@ export const CreateLogTime = async (req: Request, res: Response) => {
         const newTimeLog = await timeLog.create({
              userId: req.user?.id,
              projectId,
-             hoursWorked,
+             hoursWorked: hours,
              description,
              date
         });     

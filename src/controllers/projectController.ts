@@ -2,7 +2,9 @@ import type { Request, Response } from "express";
 import mongoose from "mongoose";
 import Client from "../models/clientModel.js";
 import Project from "../models/projectModel.js";
+import TimeLog from "../models/timeLog.js";
 import { calculateProfit } from "../services/profitService.js";
+import { buildPaymentReminder, parseTodayString } from "../utils/payment.js";
 import { getClientIdFromBody, parseOptionalDate } from "../utils/projectValidation.js";
 
 const projectPopulate = {
@@ -27,9 +29,13 @@ export const createProject = async (req: Request, res: Response) => {
     const { name, estimatedHours, agreedPrice } = req.body;
     const clientId = getClientIdFromBody(req.body);
     const deadline = parseOptionalDate(req.body.deadline);
+    const paymentDueDate = parseOptionalDate(req.body.paymentDueDate);
 
     if (!req.user?.id) {
       return res.status(401).json({ message: "Unauthorized user" });
+    }
+    if (paymentDueDate === "invalid") {
+      return res.status(400).json({ message: "Payment due date must be a valid date" });
     }
     if (!clientId || !name || !String(name).trim()) {
       return res.status(400).json({ message: "Client and project name are required" });
@@ -56,6 +62,7 @@ export const createProject = async (req: Request, res: Response) => {
       estimatedHours: number;
       agreedPrice: number;
       deadline?: Date | null;
+      paymentDueDate?: Date | null;
     } = {
       name: String(name).trim(),
       clientId: client._id,
@@ -65,6 +72,9 @@ export const createProject = async (req: Request, res: Response) => {
     };
     if (deadline !== undefined) {
       projectData.deadline = deadline;
+    }
+    if (paymentDueDate !== undefined) {
+      projectData.paymentDueDate = paymentDueDate;
     }
 
     const project = await Project.create(projectData);
@@ -85,7 +95,20 @@ export const getProjects = async (req: Request, res: Response) => {
     const projects = await Project.find({ userId: req.user.id })
       .sort({ createdAt: -1 })
       .populate(projectPopulate);
-    return res.status(200).json(projects);
+
+    // Total hours logged per project, for the "logged vs estimated" and hourly-rate display
+    const totals = await TimeLog.aggregate<{ _id: string; total: number }>([
+      { $match: { userId: req.user.id } },
+      { $group: { _id: "$projectId", total: { $sum: "$hoursWorked" } } },
+    ]);
+    const loggedById = new Map(totals.map((row) => [row._id, row.total]));
+
+    return res.status(200).json(
+      projects.map((project) => ({
+        ...project.toObject(),
+        loggedHours: loggedById.get(String(project._id)) ?? 0,
+      }))
+    );
   } catch (error) {
     console.error("Get projects error", error);
     return res.status(500).json({ message: "Error fetching projects" });
@@ -138,6 +161,8 @@ export const deleteProject = async (req: Request, res: Response) => {
     if (!deletedProject) {
       return res.status(404).json({ message: "Project not found" });
     }
+
+    await TimeLog.deleteMany({ projectId: projectId, userId: req.user.id });
 
     return res.status(200).json({ message: "Project deleted successfully" });
   } catch (error) {
@@ -203,6 +228,28 @@ export const updateProject = async (req: Request, res: Response) => {
       project.deadline = deadline;
     }
 
+    const paymentDueDate = parseOptionalDate(req.body.paymentDueDate);
+    if (paymentDueDate === "invalid") {
+      return res.status(400).json({ message: "Payment due date must be a valid date" });
+    }
+    if (paymentDueDate !== undefined) {
+      project.paymentDueDate = paymentDueDate;
+    }
+
+    if (req.body.paymentStatus !== undefined) {
+      const nextPayment = String(req.body.paymentStatus);
+      if (!["unpaid", "paid"].includes(nextPayment)) {
+        return res.status(400).json({ message: "Payment status must be unpaid or paid" });
+      }
+      if (nextPayment === "paid" && project.paymentStatus !== "paid") {
+        project.paidAt = new Date();
+      }
+      if (nextPayment === "unpaid") {
+        project.paidAt = null;
+      }
+      project.paymentStatus = nextPayment as "unpaid" | "paid";
+    }
+
     if (req.body.status !== undefined) {
       if (!["active", "completed"].includes(String(req.body.status))) {
         return res.status(400).json({ message: "Status must be active or completed" });
@@ -244,3 +291,37 @@ export const getProjectProfit = async (req: Request, res: Response) => {
 };
 
 export default getProjectProfit;
+
+// A ready-to-copy payment reminder. The browser sends ?today=YYYY-MM-DD so days overdue match the user's calendar.
+export const getPaymentReminder = async (req: Request, res: Response) => {
+  try {
+    if (!req.user?.id) {
+      return res.status(401).json({ message: "Unauthorized user" });
+    }
+    const projectId = String(req.params.id || "");
+    if (!mongoose.Types.ObjectId.isValid(projectId)) {
+      return res.status(400).json({ message: "Project ID is required" });
+    }
+
+    const project = await Project.findOne({ _id: projectId, userId: req.user.id }).populate(projectPopulate);
+    if (!project) {
+      return res.status(404).json({ message: "Project not found" });
+    }
+    if (project.paymentStatus === "paid") {
+      return res.status(400).json({ message: "This project is already marked as paid" });
+    }
+
+    const client = project.clientId as unknown as { name?: string } | null;
+    const message = buildPaymentReminder({
+      clientName: client?.name ?? "",
+      projectName: project.name,
+      amount: project.agreedPrice,
+      dueDate: project.paymentDueDate,
+      today: parseTodayString(req.query.today),
+    });
+    return res.status(200).json({ message });
+  } catch (error) {
+    console.error("Payment reminder error", error);
+    return res.status(500).json({ message: "Error creating payment reminder" });
+  }
+};

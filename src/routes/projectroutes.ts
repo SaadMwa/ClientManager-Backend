@@ -7,7 +7,7 @@ import {
     deleteProject
 } from '../controllers/projectController.js';
 import { protect } from '../middleware/authmiddleware.js';
-import { getProjectProfit } from '../controllers/projectController.js';
+import { getProjectProfit, getPaymentReminder } from '../controllers/projectController.js';
 
 const router = express.Router();
 
@@ -17,6 +17,7 @@ router.get("/:id", protect, getSingleProject);
 router.put("/:id", protect, updateProject);
 router.delete("/:id", protect, deleteProject);
 router.get("/:id/metrics", protect, getProjectProfit);
+router.get("/:id/payment-reminder", protect, getPaymentReminder);
 
 
 export default router;

@@ -12,6 +12,7 @@ import clientRoutes from "./routes/clientroutes.js";
 import projectRoutes from "./routes/projectroutes.js";
 import timeLogRoutes from "./routes/timelogroutes.js";
 import AnalyticsRoutes from "./routes/analytic.js";
+import insightRoutes from "./routes/insightroutes.js";
 import { getAllowedOrigins, validateEnvironment } from "./config/env.js";
 
 // Ensure .env is loaded even if the server is started from a different CWD
@@ -38,6 +39,8 @@ if (process.env.E2E_MODE === "true") {
 
 const app = express();
 app.disable("x-powered-by");
+// Behind Vercel/other proxies, use the real client IP (needed for per-user rate limits)
+app.set("trust proxy", 1);
 
 app.use((_req, res, next) => {
   res.setHeader("X-Content-Type-Options", "nosniff");
@@ -120,14 +123,7 @@ app.use("/api", clientRoutes);
 app.use("/api/projects", projectRoutes);
 app.use("/api/timelogs", timeLogRoutes);
 app.use("/api/analytics", AnalyticsRoutes);
-
-// Test route (protected)
-app.get("/api/test-auth", protect, (req, res) => {
-  res.json({
-    message: "Authentication working!",
-    userId: req.user?.id,
-  });
-});
+app.use("/api/insights", insightRoutes);
 
 // Health check
 app.get("/", (req, res) => {

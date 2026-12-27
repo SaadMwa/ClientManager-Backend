@@ -12,7 +12,7 @@ export interface ITimeLog extends Document {
 const timeLogSchema = new Schema<ITimeLog>({
   userId: { type: String, required: true },
   projectId: { type: String, required: true },
-  hoursWorked: { type: Number, required: true },
+  hoursWorked: { type: Number, required: true, min: 0 },
   description: { type: String },
   date: { type: Date, required: true },
   createdAt: { type: Date, default: Date.now }

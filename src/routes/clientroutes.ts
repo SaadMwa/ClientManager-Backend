@@ -6,6 +6,9 @@ import {
   deleteClient,
   updateClient,
   getDashboardStats,
+  getFollowUps,
+  setFollowUp,
+  markContacted,
 } from "../controllers/ClientController.js";
 import {
   getClientNotes,
@@ -19,7 +22,10 @@ const router = express.Router();
 router.post("/clients", protect, createClient);
 router.get("/clients", protect, getClients);
 router.get("/clients/stats", protect, getDashboardStats);
+router.get("/clients/follow-ups", protect, getFollowUps);
 router.get("/clients/:id", protect, getClientById);
+router.patch("/clients/:id/follow-up", protect, setFollowUp);
+router.post("/clients/:id/contacted", protect, markContacted);
 router.delete("/clients/:id", protect, deleteClient);
 router.put("/clients/:id", protect, updateClient);
 

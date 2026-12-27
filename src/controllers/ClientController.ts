@@ -1,7 +1,11 @@
 import type { Request, Response } from "express";
 import Note from "../models/noteModel.js"
 import Client from "../models/clientModel.js"
+import Project from "../models/projectModel.js";
+import TimeLog from "../models/timeLog.js";
 import { normalizeWhatsAppNumber } from "../utils/whatsapp.js";
+import { nextFollowUpFromDays, parseUntil } from "../utils/followUp.js";
+import { parseOptionalDate } from "../utils/projectValidation.js";
 
 // Create client
 export const createClient = async (req: Request, res: Response) => {
@@ -42,8 +46,8 @@ export const createClient = async (req: Request, res: Response) => {
 // Get All Clients for a user
 export const getClients = async(req: any, res: any) => {
   try{
-     const Page = parseInt(req.query.page) || 1;
-      const limit = parseInt(req.query.limit) || 5;
+    const Page = Math.max(1, parseInt(req.query.page) || 1);
+    const limit = Math.min(50, Math.max(1, parseInt(req.query.limit) || 5));
     // Treat the search box text as plain text, not as a regular expression
     const search = String(req.query.search || "").replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
@@ -172,11 +176,19 @@ export const deleteClient = async (req: Request, res: Response) => {
           return res.status(404).json({ message: "Client not found" });
         }
 
-        // Clean up orphaned notes for this client
+        // Clean up everything that belonged to this client
         await Note.deleteMany({
           clientId: client._id,
           userId: req.user.id,
         });
+        const projectIds = await Project.find({ clientId: client._id, userId: req.user.id }).distinct("_id");
+        if (projectIds.length) {
+          await TimeLog.deleteMany({
+            userId: req.user.id,
+            projectId: { $in: projectIds.map(String) },
+          });
+          await Project.deleteMany({ _id: { $in: projectIds }, userId: req.user.id });
+        }
         
         res.json({ message: "Client deleted successfully" });
     } catch(error){
@@ -226,5 +238,76 @@ export const getDashboardStats = async(req: any, res: any) => {
       message: "Error fetching stats", 
       error: error instanceof Error ? error.message : "Unknown error" 
     });
+  }
+};
+
+
+// Clients whose follow-up is due (today or overdue). The browser sends ?until=<end of its local day>.
+export const getFollowUps = async (req: Request, res: Response) => {
+  try {
+    if (!req.user?.id) {
+      return res.status(401).json({ message: "User not authenticated" });
+    }
+    const until = parseUntil(req.query.until);
+    const clients = await Client.find({
+      userId: req.user.id,
+      nextFollowUpAt: { $ne: null, $lte: until },
+    })
+      .sort({ nextFollowUpAt: 1 })
+      .limit(50);
+    res.json(clients);
+  } catch (error) {
+    console.error("Get follow-ups error:", error);
+    res.status(500).json({ message: "Error fetching follow-ups" });
+  }
+};
+
+// Set or clear the next follow-up date for a client.
+export const setFollowUp = async (req: Request, res: Response) => {
+  try {
+    if (!req.user?.id) {
+      return res.status(401).json({ message: "User not authenticated" });
+    }
+    const date = parseOptionalDate(req.body?.nextFollowUpAt);
+    if (date === undefined || date === "invalid") {
+      return res.status(400).json({ message: "Follow-up date must be a valid date, or null to clear it" });
+    }
+    const client = await Client.findOneAndUpdate(
+      { _id: String(req.params.id), userId: req.user.id },
+      { $set: { nextFollowUpAt: date } },
+      { new: true }
+    );
+    if (!client) {
+      return res.status(404).json({ message: "Client not found" });
+    }
+    res.json(client);
+  } catch (error) {
+    console.error("Set follow-up error:", error);
+    res.status(500).json({ message: "Server error" });
+  }
+};
+
+// Record that the client was contacted now, and schedule the next follow-up (followUpInDays, 0 = none).
+export const markContacted = async (req: Request, res: Response) => {
+  try {
+    if (!req.user?.id) {
+      return res.status(401).json({ message: "User not authenticated" });
+    }
+    const next = nextFollowUpFromDays(req.body?.followUpInDays);
+    if (next === "invalid") {
+      return res.status(400).json({ message: "followUpInDays must be a whole number from 0 to 365" });
+    }
+    const client = await Client.findOneAndUpdate(
+      { _id: String(req.params.id), userId: req.user.id },
+      { $set: { lastContactedAt: new Date(), nextFollowUpAt: next } },
+      { new: true }
+    );
+    if (!client) {
+      return res.status(404).json({ message: "Client not found" });
+    }
+    res.json(client);
+  } catch (error) {
+    console.error("Mark contacted error:", error);
+    res.status(500).json({ message: "Server error" });
   }
 };

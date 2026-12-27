@@ -2,6 +2,14 @@ import type { Response, Request } from "express";
 import bcrypt from "bcrypt";
 import User from "../models/user.js";
 import { generateTokens } from "../utilities/generatetokens.js";
+import { createAttemptLimiter } from "../utils/attemptLimiter.js";
+
+const MIN_PASSWORD_LENGTH = 8;
+const MAX_PASSWORD_BYTES = 72; // bcrypt ignores everything after 72 bytes
+
+// 10 sign-in tries per IP and email every 15 minutes; 30 sign-ups per IP every hour.
+const loginLimiter = createAttemptLimiter({ max: 10, windowMs: 15 * 60 * 1000 });
+const registerLimiter = createAttemptLimiter({ max: 30, windowMs: 60 * 60 * 1000 });
 
 const getAuthCookieOptions = () => ({
   httpOnly: true,
@@ -20,13 +28,23 @@ export const testAuthFunction = async (_req: Request, res: Response) => {
 
 export const registerUser = async (req: Request, res: Response) => {
   try {
-    const { name, email, password } = req.body;
+    if (!registerLimiter.attempt(req.ip || "unknown")) {
+      return res.status(429).json({ message: "Too many sign-up attempts. Please try again later." });
+    }
 
-    if (!name || !email || !password) {
+    const { name, password } = req.body ?? {};
+    const email = String(req.body?.email ?? "").trim().toLowerCase();
+
+    if (typeof name !== "string" || !name.trim() || !email || typeof password !== "string" || !password) {
       return res.status(400).json({ message: "Name, email, and password are required" });
     }
-    if (String(password).length < 6) {
-      return res.status(400).json({ message: "Password must be at least 6 characters long" });
+    if (name.trim().length > 80) {
+      return res.status(400).json({ message: "Name must be 80 characters or fewer" });
+    }
+    if (password.length < MIN_PASSWORD_LENGTH || Buffer.byteLength(password, "utf8") > MAX_PASSWORD_BYTES) {
+      return res
+        .status(400)
+        .json({ message: `Password must be at least ${MIN_PASSWORD_LENGTH} characters and no more than ${MAX_PASSWORD_BYTES} bytes` });
     }
 
     const existingUser = await User.findOne({ email });
@@ -56,11 +74,18 @@ export const registerUser = async (req: Request, res: Response) => {
 
 export const LoginUser = async (req: Request, res: Response) => {
   try {
-    const { email, password } = req.body;
+    const { password } = req.body ?? {};
+    const email = String(req.body?.email ?? "").trim().toLowerCase();
 
-    if (!email || !password) {
+    if (!email || typeof password !== "string" || !password) {
       return res.status(400).json({ message: "Email and password are required" });
     }
+
+    const attemptKey = `${req.ip || "unknown"}:${email}`;
+    if (!loginLimiter.attempt(attemptKey)) {
+      return res.status(429).json({ message: "Too many sign-in attempts. Please wait a few minutes and try again." });
+    }
+
     const user = await User.findOne({ email });
     if (!user) {
       return res.status(400).json({ message: "Invalid credentials" });
@@ -71,6 +96,7 @@ export const LoginUser = async (req: Request, res: Response) => {
       return res.status(400).json({ message: "Invalid credentials" });
     }
 
+    loginLimiter.reset(attemptKey);
     const token = generateTokens(user._id.toString());
     if (!token) {
       return res.status(500).json({ message: "Token generation failed" });
@@ -135,10 +161,12 @@ export const changePassword = async (req: Request, res: Response) => {
   }
   if (
     typeof newPassword !== "string" ||
-    newPassword.length < 6 ||
-    Buffer.byteLength(newPassword, "utf8") > 72
+    newPassword.length < MIN_PASSWORD_LENGTH ||
+    Buffer.byteLength(newPassword, "utf8") > MAX_PASSWORD_BYTES
   ) {
-    return res.status(400).json({ message: "New password must be at least 6 characters and no more than 72 bytes" });
+    return res
+      .status(400)
+      .json({ message: `New password must be at least ${MIN_PASSWORD_LENGTH} characters and no more than ${MAX_PASSWORD_BYTES} bytes` });
   }
   if (!req.user?.id) return res.status(401).json({ message: "Not authorized" });
 

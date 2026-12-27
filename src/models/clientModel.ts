@@ -7,6 +7,8 @@ export interface IClient extends Document {
   name: string;
   email: string;
   whatsappNumber?: string;
+  nextFollowUpAt?: Date | null;
+  lastContactedAt?: Date | null;
   createdAt: Date;
 }
 
@@ -30,6 +32,8 @@ const clientSchema = new Schema<IClient>({
     type: String,
     trim: true,
   },
+  nextFollowUpAt: { type: Date, default: null },
+  lastContactedAt: { type: Date, default: null },
   createdAt: {
     type: Date,
     default: Date.now
