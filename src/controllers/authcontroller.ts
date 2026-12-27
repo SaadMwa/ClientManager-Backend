@@ -7,9 +7,9 @@ import { createAttemptLimiter } from "../utils/attemptLimiter.js";
 const MIN_PASSWORD_LENGTH = 8;
 const MAX_PASSWORD_BYTES = 72; // bcrypt ignores everything after 72 bytes
 
-// 10 sign-in tries per IP and email every 15 minutes; 30 sign-ups per IP every hour.
+// 10 sign-in tries per IP and email every 15 minutes; 300 sign-ups per hour (generous: behind Vercel many visitors can look like one address).
 const loginLimiter = createAttemptLimiter({ max: 10, windowMs: 15 * 60 * 1000 });
-const registerLimiter = createAttemptLimiter({ max: 30, windowMs: 60 * 60 * 1000 });
+const registerLimiter = createAttemptLimiter({ max: 300, windowMs: 60 * 60 * 1000 });
 
 const getAuthCookieOptions = () => ({
   httpOnly: true,
